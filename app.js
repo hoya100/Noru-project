@@ -16,9 +16,10 @@ const el = (tag, set = {}, ...inside) => {
   e.append(...inside.filter((x) => x !== null && x !== undefined && x !== ""));
   return e;
 };
-const go = (href, text, cls) => /^https:\/\//.test(href) || /^http:\/\//.test(href) ? el("a", { href, target: "_blank", rel: "noopener noreferrer", cls }, text) : el("b", {}, text);
+const go = (href, text, cls) => /^https:\/\//.test(href) || /^http:\/\//.test(href) ? el("a", { href, target: "_blank", rel: "noopener noreferrer", cls }, ...[text].flat()) : el("span", { cls }, ...[text].flat());
 const button = (text, work, cls = "do") => el("button", { type: "button", cls, onclick: work }, text);
-const put = (...parts) => view.replaceChildren(...parts.filter(Boolean));
+const put = (...parts) => { view.className = ""; view.replaceChildren(...parts.filter(Boolean)); };
+const guide = (title, text, list, ...actions) => { put(el("img", { cls: "logo", src: "icon-192.png", alt: "" }), el("h1", {}, title), el("p", { cls: "sub" }, text), list, el("div", { cls: "actions" }, said(), ...actions)); view.className = "guide"; };
 const say = (text) => { const s = view.querySelector(".said"); if (s) s.textContent = text; };
 const date = (day, weekday = "long") => new Date(`${day}T00:00:00`).toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday });
 const bytes = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
@@ -54,53 +55,71 @@ async function hand(text) {
   try { await navigator.clipboard.writeText(text); say("복사했어요. 초대한 사람에게 붙여 넣어 보내 주세요."); } catch { say("복사하지 못했어요. 다시 눌러 주세요."); }
 }
 
-const logo = () => el("img", { cls: "logo", src: "icon-192.png", alt: "" });
 const said = () => el("p", { cls: "said", role: "status" });
 const steps = (...list) => el("ol", {}, ...list.map((x) => el("li", {}, x)));
 
-// 종목마다 카드 한 장. 종목 바로 밑에 어떤 이슈가 왜 관련 있는지 적는다
-function cards(issues) {
-  const found = new Map();
+// 노루 발자국: 많을수록 이슈와 관련이 뚜렷하다
+const STEPS = { 약함: 1, 보통: 2, 강함: 3 };
+const draw = (box, cls, ...paths) => {
+  const make = (tag, set) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in set) e.setAttribute(k, set[k]); return e; };
+  const e = make("svg", { viewBox: box, class: cls, "aria-hidden": "true" });
+  e.append(...paths.map((d) => make("path", { d })));
+  return e;
+};
+const hoof = (on) => draw("0 0 12 16", on ? "hoof on" : "hoof", "M5.2 1C2.4 3.2 1 6.6 1 10c0 3 1 5 2.5 5 1.3 0 1.7-1.2 1.7-3z", "M6.8 1C9.6 3.2 11 6.6 11 10c0 3-1 5-2.5 5-1.3 0-1.7-1.2-1.7-3z");
+const level = (text) => el("span", { cls: "level" }, el("span", { cls: "track" }, ...[1, 2, 3].map((n) => hoof(n <= STEPS[text]))), el("span", {}, el("span", { cls: "unseen" }, "이슈와 관련 "), text));
+
+function stock([name, code, how, , work], reasons) {
+  const head = [el("h2", {}, name), code ? draw("0 0 8 14", "more", "M1 1l6 6-6 6") : null, level(how)];
+  return el("div", { cls: "stock" },
+    code ? go(`https://m.stock.naver.com/domestic/stock/${encodeURIComponent(code)}/total`, head, "name") : el("div", { cls: "name" }, ...head.filter(Boolean)),
+    work ? el("p", { cls: "work" }, work) : null,
+    ...reasons.map((x) => el("p", { cls: "why" }, x)));
+}
+
+// 종목을 먼저, 바로 밑에 관련 이슈를 적는다. 같은 이슈로 묶인 종목은 모아서 기사를 한 번만 보여 준다
+function groups(issues) {
+  const found = new Map(), same = new Map();
   for (const x of issues) for (const s of x.stocks) found.set(s[0], [...(found.get(s[0]) ?? []), [x, s]]);
-  return [...found.values()].map((list) => {
-    const [name, code, level, , work] = list[0][1];
-    return el("section", { cls: "card" },
-      el("header", {}, el("h2", {}, code ? go(`https://m.stock.naver.com/domestic/stock/${encodeURIComponent(code)}/total`, name) : name), el("span", { cls: `level ${level}` }, `관련 ${level}`)),
-      work ? el("p", { cls: "work" }, work) : null,
-      ...list.map(([x, s]) => el("div", { cls: "issue" },
-        el("p", {}, "관련 이슈 ", el("b", {}, x.word)),
-        x.news ? go(x.news[1], x.news[0], "news") : el("p", { cls: "work" }, "기사를 찾지 못했어요. 직접 검색해 보세요."),
-        el("p", { cls: "work" }, s[3]),
-        x.late ? null : el("p", { cls: "warn" }, "장이 끝나기 전에 뜬 이슈라 이미 올랐을 수 있어요."))));
-  });
+  for (const list of found.values()) {
+    const key = list.map(([x]) => issues.indexOf(x)).join();
+    same.set(key, [...(same.get(key) ?? []), list]);
+  }
+  return [...same.values()].map((lists) => el("section", { cls: "group" },
+    ...lists.map((list) => stock(list[0][1], list.map(([, s]) => s[3]))),
+    ...lists[0].map(([x]) => el("dl", { cls: "issue" },
+      el("dt", {}, "이슈"), el("dd", {}, el("b", {}, x.word)),
+      el("dt", {}, "기사"), el("dd", {}, x.news ? go(x.news[1], x.news[0], "news") : "찾지 못했어요. 직접 검색해 보세요."),
+      ...(x.late ? [] : [el("dt", {}, "주의"), el("dd", { cls: "warn" }, "장이 끝나기 전에 뜬 이슈라 이미 올랐을 수 있어요.")])))));
 }
 
 function report(all) {
   const r = all.find((x) => x.day === chosen) ?? all[0];
-  const pick = all.length > 1 ? el("select", { ariaLabel: "날짜 고르기", onchange: (e) => { chosen = e.target.value; show(); scrollTo(0, 0); } },
-    ...all.map((x) => el("option", { value: x.day, selected: x === r }, date(x.day, "short")))) : null;
+  const pick = all.length > 1 ? el("label", { cls: "pick" }, el("select", { ariaLabel: "날짜 고르기", onchange: (e) => { chosen = e.target.value; show(); scrollTo(0, 0); } },
+    ...all.map((x) => el("option", { value: x.day, selected: x === r }, date(x.day, "short")))), draw("0 0 14 8", "more", "M1 1l6 6 6-6")) : el("p", { cls: "pick" }, date(r.day, "short"));
   const count = new Set(r.issues.flatMap((x) => x.stocks.map((s) => s[0]))).size;
-  return [el("div", { cls: "top" }, el("div", {}, el("h1", {}, "아침 보고"), el("p", { cls: "sub" }, `${pick ? "" : date(r.day) + ", "}${count ? `추천 종목 ${count}개` : "추천 종목 없음"}`)), pick),
-    ...cards(r.issues),
-    count ? null : el("p", {}, "종목과 이어지는 이슈가 없었어요."),
-    r.more ? el("p", { cls: "foot" }, `다 싣지 못한 이슈가 ${r.more}개 더 있어요.`) : null,
-    count ? el("p", { cls: "foot" }, "‘관련’은 이슈와 얼마나 이어지는지예요. 오를 가능성이 아니에요. 사기 전에 종목 이름을 눌러 이미 올랐는지 확인하세요.") : null];
+  return [el("header", { cls: "top" }, el("h1", {}, "아침 보고"), pick,
+    el("p", { cls: "sub" }, count ? `추천 종목 ${count}개` : "추천 종목 없음")),
+    ...groups(r.issues),
+    count ? null : el("p", { cls: "none" }, "종목과 이어지는 이슈가 없었어요."),
+    count ? el("footer", {}, r.more ? el("p", {}, `다 싣지 못한 이슈가 ${r.more}개 더 있어요.`) : null,
+      el("p", {}, "발자국이 많을수록 이슈와 관련이 뚜렷해요. 오를 가능성은 아니에요."),
+      el("p", {}, "종목을 누르면 시세가 열려요. 사기 전에 이미 올랐는지 확인하세요.")) : null];
 }
 
 async function show() {
   const all = await reports().catch(() => []);
-  if (/KAKAOTALK/i.test(agent)) return put(logo(), el("h1", {}, "인터넷 앱으로 열어 주세요"), el("p", { cls: "sub" }, "카카오톡 안에서는 알림을 켤 수 없어요."),
+  if (/KAKAOTALK/i.test(agent)) return guide("인터넷 앱으로 열어 주세요", "카카오톡 안에서는 알림을 켤 수 없어요.", null,
     button("인터넷 앱으로 열기", () => { location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href); }));
-  if (APPLE && !INSIDE) return put(logo(), el("h1", {}, "홈 화면에 추가해 주세요"), el("p", { cls: "sub" }, "아이폰은 홈 화면에 추가한 뒤에 알림을 켤 수 있어요."),
+  if (APPLE && !INSIDE) return guide("홈 화면에 추가해 주세요", "아이폰은 홈 화면에 추가해야 알림을 켤 수 있어요.",
     steps("화면 아래나 위의 공유 버튼을 눌러요. 네모에서 화살표가 위로 나온 모양이에요.", "‘홈 화면에 추가’를 눌러요.", "홈 화면에 생긴 노루를 열어요."));
   const sub = await current();
-  if (!("Notification" in window) || !("PushManager" in window)) return put(logo(), el("h1", {}, "여기서는 알림을 받을 수 없어요"), el("p", { cls: "sub" }, "휴대폰을 최신으로 업데이트하거나, 안드로이드는 크롬으로 열어 주세요."));
-  if (!sub) return put(logo(), el("h1", {}, all.length ? "알림이 꺼져 있어요" : "아침마다 추천 종목을 알려 드려요"), el("p", { cls: "sub" }, "평일 장이 열리기 전에 한 번 와요."),
-    KEY ? button("알림 켜기", turnOn) : el("p", {}, "아직 준비 중이에요."), install ? button("홈 화면에 추가", async () => { await install.prompt(); install = null; show(); }, "do second") : null, said());
+  if (!("Notification" in window) || !("PushManager" in window)) return guide("여기서는 알림을 받을 수 없어요", "휴대폰을 최신으로 업데이트하거나, 안드로이드는 크롬으로 열어 주세요.");
+  const add = install ? button("홈 화면에 추가", async () => { await install.prompt(); install = null; show(); }, "do second") : null;
+  if (!sub) return guide(all.length ? "알림이 꺼져 있어요" : "장이 열리기 전에 이슈와 관련 종목을 알려 드려요", KEY ? "평일 아침에 한 번 와요." : "아직 준비 중이에요.", null, add, KEY ? button("알림 켜기", turnOn) : null);
   const mine = number(sub);
-  if ((await fact("hello").catch(() => "")) !== mine && !(await arrived(mine))) return put(logo(), el("h1", {}, "등록 번호를 보내 주세요"), el("p", { cls: "sub" }, "초대한 사람이 이 번호를 넣으면 연결돼요. 연결되면 알림이 와요."),
-    button("등록 번호 보내기", () => hand(mine)), install ? button("홈 화면에 추가", async () => { await install.prompt(); install = null; show(); }, "do second") : null, said());
-  if (!all.length) return put(logo(), el("h1", {}, "연결됐어요"), el("p", { cls: "sub" }, "첫 보고는 평일 아침 7시 33분쯤 와요."));
+  if ((await fact("hello").catch(() => "")) !== mine && !(await arrived(mine))) return guide("등록 번호를 보내 주세요", "초대한 사람이 이 번호를 넣으면 연결돼요. 연결되면 알림이 와요.", null, add, button("등록 번호 보내기", () => hand(mine)));
+  if (!all.length) return guide("연결됐어요", "첫 보고는 평일 아침 7시 33분쯤 와요.");
   put(...report(all));
 }
 
