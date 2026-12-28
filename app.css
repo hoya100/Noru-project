@@ -20,6 +20,7 @@ button, select { font: inherit; color: inherit; }
 summary { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 16px; row-gap: 8px; padding: 20px 0; list-style: none; cursor: pointer; }
 summary::-webkit-details-marker { display: none; }
 summary:active { opacity: .6; }
+.code { margin-left: 8px; color: var(--soft); font-size: 15px; font-weight: 400; letter-spacing: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .track { display: flex; gap: 4px; }
 .issue { grid-column: 1 / -1; }
 .issue b { color: var(--main); font-size: 17px; }

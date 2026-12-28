@@ -76,7 +76,7 @@ function rows(issues) {
   return [...found.values()].map((list) => {
     const [name, code, how, , work] = list[0][1];
     return el("details", { cls: "stock" },
-      el("summary", {}, el("h2", {}, name), track(how),
+      el("summary", {}, el("h2", {}, name, code ? el("span", { cls: "code" }, code) : null), track(how),
         ...list.map(([x]) => el("div", { cls: "issue" }, el("b", {}, `${x.word} 이슈`), el("p", {}, x.news ? x.news[0] : "기사를 찾지 못했어요. 직접 검색해 보세요.")))),
       el("div", { cls: "more" },
         ...list.map(([x, s]) => el("div", {},
