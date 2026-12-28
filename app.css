@@ -52,6 +52,8 @@ nav a.on { color: var(--main); font-weight: 700; }
 .me dt { color: var(--soft); }
 .me dd { margin: 0; font-weight: 700; text-align: right; }
 
+.tone { margin-left: 8px; color: var(--soft); font-size: 14px; }
+
 /* 처음 연결할 때 나오는 안내 */
 .guide { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding-top: calc(48px + env(safe-area-inset-top)); }
 .guide .sub { margin-top: 8px; }

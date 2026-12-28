@@ -74,6 +74,7 @@ const draw = (box, cls, ...paths) => {
 const hoof = (on) => draw("0 0 12 16", on ? "hoof on" : "hoof", "M5.2 1C2.4 3.2 1 6.6 1 10c0 3 1 5 2.5 5 1.3 0 1.7-1.2 1.7-3z", "M6.8 1C9.6 3.2 11 6.6 11 10c0 3-1 5-2.5 5-1.3 0-1.7-1.2-1.7-3z");
 const track = (text) => el("span", { cls: "track", role: "img", ariaLabel: `이슈와 관련 ${text}` }, ...[1, 2, 3].map((n) => hoof(n <= STEPS[text])));
 
+const TONES = { 좋음: "좋은 소식", 이름: "이름이 겹치는 종목" };
 // 종목 밑에 왜 추천했는지(어떤 이슈이고 무슨 일인지)를 바로 보여 주고, 누르면 나머지가 펼쳐진다
 function rows(issues) {
   const found = new Map();
@@ -82,7 +83,7 @@ function rows(issues) {
     const [name, code, how, , work] = list[0][1];
     return el("details", { cls: "stock" },
       el("summary", {}, el("h2", {}, name, code ? el("span", { cls: "code" }, code) : null), track(how),
-        ...list.map(([x]) => el("div", { cls: "issue" }, el("b", {}, `${x.word} 이슈`), el("p", {}, x.news ? x.news[0] : "기사를 찾지 못했어요. 직접 검색해 보세요.")))),
+        ...list.map(([x, s]) => el("div", { cls: "issue" }, el("b", {}, `${x.word} 이슈`), TONES[s[5]] ? el("span", { cls: "tone" }, TONES[s[5]]) : null, el("p", {}, x.news ? x.news[0] : "기사를 찾지 못했어요. 직접 검색해 보세요.")))),
       el("div", { cls: "more" },
         ...list.map(([x, s]) => el("div", {},
           el("p", {}, s[3]),
@@ -100,7 +101,8 @@ const none = (text) => el("p", { cls: "none" }, text);
 function report(r) {
   const list = rows(r.issues);
   return [...list,
-    list.length ? null : none("추천 종목이 없어요."),
+    list.length ? null : none("좋은 소식으로 이어지는 종목이 없어요."),
+    r.out?.length ? el("p", { cls: "foot" }, "나쁜 소식이거나 좋은 소식인지 분명하지 않아 뺀 종목: ", r.out.map(([s, w]) => `${s}(${w})`).join(", ")) : null,
     r.more ? el("p", { cls: "foot" }, `다 싣지 못한 이슈가 ${r.more}개 더 있어요.`) : null,
     list.length ? el("p", { cls: "foot" }, "종목을 누르면 자세히 나와요. 발자국은 이슈와 관련된 정도이고, 오를 가능성은 아니에요.") : null];
 }
