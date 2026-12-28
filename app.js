@@ -69,21 +69,23 @@ const draw = (box, cls, ...paths) => {
 const hoof = (on) => draw("0 0 12 16", on ? "hoof on" : "hoof", "M5.2 1C2.4 3.2 1 6.6 1 10c0 3 1 5 2.5 5 1.3 0 1.7-1.2 1.7-3z", "M6.8 1C9.6 3.2 11 6.6 11 10c0 3-1 5-2.5 5-1.3 0-1.7-1.2-1.7-3z");
 const track = (text) => el("span", { cls: "track", role: "img", ariaLabel: `이슈와 관련 ${text}` }, ...[1, 2, 3].map((n) => hoof(n <= STEPS[text])));
 
-// 한 줄에 종목과 이슈만 보이고, 누르면 기사와 까닭이 펼쳐진다
+// 종목 밑에 왜 추천했는지(어떤 이슈이고 무슨 일인지)를 바로 보여 주고, 누르면 나머지가 펼쳐진다
 function rows(issues) {
   const found = new Map();
   for (const x of issues) for (const s of x.stocks) found.set(s[0], [...(found.get(s[0]) ?? []), [x, s]]);
   return [...found.values()].map((list) => {
     const [name, code, how, , work] = list[0][1];
     return el("details", { cls: "stock" },
-      el("summary", {}, el("h2", {}, name), track(how), el("p", { cls: "issue" }, list.map(([x]) => x.word).join(", "))),
+      el("summary", {}, el("h2", {}, name), track(how),
+        ...list.map(([x]) => el("div", { cls: "issue" }, el("b", {}, `${x.word} 이슈`), el("p", {}, x.news ? x.news[0] : "기사를 찾지 못했어요. 직접 검색해 보세요.")))),
       el("div", { cls: "more" },
         ...list.map(([x, s]) => el("div", {},
-          x.news ? go(x.news[1], x.news[0], "news") : el("p", {}, "기사를 찾지 못했어요. 직접 검색해 보세요."),
-          el("p", { cls: "soft" }, s[3]),
+          el("p", {}, s[3]),
           x.late ? null : el("p", { cls: "warn" }, "장이 끝나기 전에 뜬 이슈라 이미 올랐을 수 있어요."))),
-        work ? el("p", { cls: "soft" }, `하는 일: ${work}`) : null,
-        code ? go(`https://m.stock.naver.com/domestic/stock/${encodeURIComponent(code)}/total`, "시세 보기", "price") : null));
+        work ? el("p", {}, `하는 일: ${work}`) : null,
+        el("div", { cls: "links" },
+          code ? go(`https://m.stock.naver.com/domestic/stock/${encodeURIComponent(code)}/total`, "시세 보기") : null,
+          ...list.filter(([x]) => x.news && /^https?:/.test(x.news[1])).map(([x]) => go(x.news[1], list.length > 1 ? `${x.word} 기사 보기` : "기사 보기")))));
   });
 }
 
@@ -96,7 +98,7 @@ function report(all) {
     ...list,
     list.length ? null : el("p", { cls: "none" }, "추천 종목이 없어요."),
     r.more ? el("p", { cls: "foot" }, `다 싣지 못한 이슈가 ${r.more}개 더 있어요.`) : null,
-    list.length ? el("p", { cls: "foot" }, "종목을 누르면 기사와 까닭이 나와요. 발자국은 이슈와 관련된 정도이고, 오를 가능성은 아니에요.") : null];
+    list.length ? el("p", { cls: "foot" }, "종목을 누르면 자세히 나와요. 발자국은 이슈와 관련된 정도이고, 오를 가능성은 아니에요.") : null];
 }
 
 async function show() {
