@@ -137,7 +137,15 @@ const tabs = (now) => el("nav", {}, ...TABS.map(([to, name, path]) => {
   return a;
 }));
 
+// 알림이 잇따라 와도 화면은 차례로 그려서, 늦게 끝난 옛 화면이 새 화면을 덮지 않게 한다
+let busy = false, again = false;
 async function show() {
+  if (busy) { again = true; return; }
+  busy = true;
+  try { do { again = false; await paint(); } while (again); } finally { busy = false; }
+}
+
+async function paint() {
   const all = await reports().catch(() => []);
   if (/KAKAOTALK/i.test(agent)) return guide("인터넷 앱으로 열어 주세요", "카카오톡 안에서는 알림을 켤 수 없어요.", null,
     button("인터넷 앱으로 열기", () => { location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href); }));
@@ -159,7 +167,7 @@ async function show() {
   else if (at === "log") put(top("기록"), ...log(all), all.length ? null : none("받은 보고가 여기에 쌓여요."), tabs(at));
   else if (at === "news") { const list = news(all); put(top("소식"), ...list, list.length ? null : none("보고가 오면 그날 사람들이 많이 찾은 이슈가 나와요."), tabs(at)); }
   else if (at === "me") put(top("내 정보"), ...await mine(all, sub), add, tabs(at));
-  else put(top("아침 보고", all[0] && date(all[0].day, "short")), off, ...(all[0] ? report(all[0]) : [none("첫 보고는 평일 아침 7시 33분쯤 와요.")]), add, tabs(""));
+  else put(top("아침 보고", all[0] && date(all[0].day, "short")), off, ...(all[0] ? report(all[0]) : [none("연결됐어요. 첫 보고는 평일 아침 7시 반쯤 와요.")]), add, tabs(""));
   view.className = "app";
   drawn = now;
 }
