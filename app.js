@@ -109,15 +109,15 @@ async function show() {
     steps("화면 아래나 위의 공유 버튼을 눌러요. 네모에서 화살표가 위로 나온 모양이에요.", "‘홈 화면에 추가’를 눌러요.", "홈 화면에 생긴 노루를 열어요."));
   const sub = await current();
   if (!("Notification" in window) || !("PushManager" in window)) return guide("여기서는 알림을 받을 수 없어요", "휴대폰을 최신으로 업데이트하거나, 안드로이드는 크롬으로 열어 주세요.");
-  const add = install ? button("홈 화면에 추가", async () => { await install.prompt(); install = null; show(); }, "do second") : null;
+  const add = install ? button("노루 앱 설치하기", async () => { await install.prompt(); install = null; show(); }, "do second") : null;
   if (!sub) return guide(all.length ? "알림이 꺼져 있어요" : "장이 열리기 전에 이슈와 관련 종목을 알려 드려요", KEY ? "평일 아침에 한 번 와요." : "아직 준비 중이에요.", null, add, KEY ? button("알림 켜기", turnOn) : null);
   const mine = number(sub);
   if ((await fact("hello").catch(() => "")) !== mine && !(await arrived(mine))) return guide("등록 번호를 보내 주세요", "초대한 사람이 이 번호를 넣으면 연결돼요. 연결되면 알림이 와요.", null, add, button("등록 번호 보내기", () => hand(mine)));
-  if (!all.length) return guide("연결됐어요", "첫 보고는 평일 아침 7시 33분쯤 와요.");
-  const now = JSON.stringify([chosen, all]);
+  if (!all.length) return guide("연결됐어요", "첫 보고는 평일 아침 7시 33분쯤 와요.", null, add);
+  const now = JSON.stringify([chosen, all, !!install]);
   if (now === drawn && view.querySelector(".top")) return;
   drawn = now;
-  put(...report(all));
+  put(...report(all), add);
 }
 
 // 첫 알림이 왔으면 이 번호가 등록된 것이다. 번호가 바뀌면 다시 등록해야 한다
