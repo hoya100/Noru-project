@@ -26,7 +26,7 @@ const bytes = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/"
 
 const worker = "serviceWorker" in navigator ? navigator.serviceWorker.register("sw.js", { type: "module", updateViaCache: "none" }).catch(() => null) : Promise.resolve(null);
 navigator.serviceWorker?.addEventListener("message", () => show());
-document.addEventListener("visibilitychange", () => document.hidden || show());
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { show(); worker.then((w) => w?.update()).catch(() => {}); } });
 
 async function current() {
   const w = await worker;

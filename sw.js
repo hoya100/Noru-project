@@ -1,7 +1,7 @@
 // 앱을 닫아 두어도 알림을 받고, 받은 보고를 휴대폰에 적어 둔다.
 import { keep, setFact } from "./store.js";
 
-const SHELL = "noru-6", FILES = ["./", "app.js", "store.js", "key.js", "app.css", "app.webmanifest", "icon-192.png"];
+const SHELL = "noru-7", FILES = ["./", "app.js", "store.js", "key.js", "app.css", "app.webmanifest", "icon-192.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith("noru-") && k !== SHELL) await caches.delete(k);
@@ -12,7 +12,7 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith((async () => {
     try {
-      const r = await fetch(e.request);
+      const r = await fetch(e.request, { cache: "no-cache" });
       if (r.ok) { const c = r.clone(); e.waitUntil(caches.open(SHELL).then((s) => s.put(e.request, c))); }
       return r;
     } catch { return (await caches.match(e.request, { ignoreSearch: true })) ?? Response.error(); }
@@ -20,23 +20,29 @@ self.addEventListener("fetch", (e) => {
 });
 
 async function read(data) {
-  const stream = new Blob([data.arrayBuffer()]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  if (!data) return {};
+  const bytes = new Uint8Array(await data.arrayBuffer());
+  if (bytes[0] === 123) return JSON.parse(new TextDecoder().decode(bytes));
+  const stream = new Response(bytes).body.pipeThrough(new DecompressionStream("deflate-raw"));
   return JSON.parse(await new Response(stream).text());
 }
 self.addEventListener("push", (e) => e.waitUntil((async () => {
-  let n = {};
+  let n = {}, wrong = "";
+  try { n = await read(e.data); } catch (x) { wrong = `읽지 못했어요: ${x.name}`; }
   try {
-    n = await read(e.data);
-    if (n.name) await setFact("name", n.name);
+    // 알림이 왔다는 것은 등록됐다는 뜻이라, 내용을 못 읽어도 적어 둔다
+    await setFact("name", n.name || "연결됨");
     if (n.day && n.issues) await keep(n);
-  } catch {}
-  await self.registration.showNotification(n.title || "아침 보고", { body: n.body || "눌러서 확인하세요.", icon: "icon-192.png", badge: "badge.png", tag: n.day || "hello", lang: "ko" });
-  for (const w of await self.clients.matchAll({ type: "window" })) w.postMessage("새 소식");
+  } catch (x) { wrong ||= `저장하지 못했어요: ${x.name}`; }
+  await self.registration.showNotification(n.title || "아침 보고", { body: n.body || `내용을 ${wrong || "받지 못했어요"}`, icon: "icon-192.png", badge: "badge.png", tag: n.day || "hello", renotify: true, lang: "ko" });
+  for (const w of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) w.postMessage("새 소식");
 })()));
+// 열려 있는 앱이 있으면 그 화면을, 없거나 앞으로 가져오지 못하면 새로 연다
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   e.waitUntil((async () => {
-    const [w] = await self.clients.matchAll({ type: "window" });
-    return w ? w.focus() : self.clients.openWindow("./");
+    const [w] = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    try { if (w) { w.postMessage("새 소식"); if (await w.focus()) return; } } catch {}
+    await self.clients.openWindow(self.registration.scope);
   })());
 });
