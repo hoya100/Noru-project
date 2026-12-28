@@ -1,7 +1,7 @@
 // 앱을 닫아 두어도 알림을 받고, 받은 보고를 휴대폰에 적어 둔다.
 import { keep, setFact } from "./store.js";
 
-const SHELL = "noru-2", FILES = ["./", "app.js", "store.js", "key.js", "app.css", "app.webmanifest", "icon-192.png"];
+const SHELL = "noru-3", FILES = ["./", "app.js", "store.js", "key.js", "app.css", "app.webmanifest", "icon-192.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith("noru-") && k !== SHELL) await caches.delete(k);

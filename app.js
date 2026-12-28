@@ -5,7 +5,7 @@ const view = document.getElementById("view");
 const agent = navigator.userAgent;
 const APPLE = /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
 const INSIDE = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-let install = null, chosen = "";
+let install = null, chosen = "", drawn = "";
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); install = e; show(); });
 addEventListener("appinstalled", () => { install = null; });
 
@@ -16,7 +16,7 @@ const el = (tag, set = {}, ...inside) => {
   e.append(...inside.filter((x) => x !== null && x !== undefined && x !== ""));
   return e;
 };
-const go = (href, text, cls) => /^https:\/\//.test(href) || /^http:\/\//.test(href) ? el("a", { href, target: "_blank", rel: "noopener noreferrer", cls }, ...[text].flat()) : el("span", { cls }, ...[text].flat());
+const go = (href, text, cls) => /^https:\/\//.test(href) || /^http:\/\//.test(href) ? el("a", { href, target: "_blank", rel: "noopener noreferrer", cls }, text) : el("span", { cls }, text);
 const button = (text, work, cls = "do") => el("button", { type: "button", cls, onclick: work }, text);
 const put = (...parts) => { view.className = ""; view.replaceChildren(...parts.filter(Boolean)); };
 const guide = (title, text, list, ...actions) => { put(el("img", { cls: "logo", src: "icon-192.png", alt: "" }), el("h1", {}, title), el("p", { cls: "sub" }, text), list, el("div", { cls: "actions" }, said(), ...actions)); view.className = "guide"; };
@@ -67,44 +67,36 @@ const draw = (box, cls, ...paths) => {
   return e;
 };
 const hoof = (on) => draw("0 0 12 16", on ? "hoof on" : "hoof", "M5.2 1C2.4 3.2 1 6.6 1 10c0 3 1 5 2.5 5 1.3 0 1.7-1.2 1.7-3z", "M6.8 1C9.6 3.2 11 6.6 11 10c0 3-1 5-2.5 5-1.3 0-1.7-1.2-1.7-3z");
-const level = (text) => el("span", { cls: "level" }, el("span", { cls: "track" }, ...[1, 2, 3].map((n) => hoof(n <= STEPS[text]))), el("span", {}, el("span", { cls: "unseen" }, "이슈와 관련 "), text));
+const track = (text) => el("span", { cls: "track", role: "img", ariaLabel: `이슈와 관련 ${text}` }, ...[1, 2, 3].map((n) => hoof(n <= STEPS[text])));
 
-function stock([name, code, how, , work], reasons) {
-  const head = [el("h2", {}, name), code ? draw("0 0 8 14", "more", "M1 1l6 6-6 6") : null, level(how)];
-  return el("div", { cls: "stock" },
-    code ? go(`https://m.stock.naver.com/domestic/stock/${encodeURIComponent(code)}/total`, head, "name") : el("div", { cls: "name" }, ...head.filter(Boolean)),
-    work ? el("p", { cls: "work" }, work) : null,
-    ...reasons.map((x) => el("p", { cls: "why" }, x)));
-}
-
-// 종목을 먼저, 바로 밑에 관련 이슈를 적는다. 같은 이슈로 묶인 종목은 모아서 기사를 한 번만 보여 준다
-function groups(issues) {
-  const found = new Map(), same = new Map();
+// 한 줄에 종목과 이슈만 보이고, 누르면 기사와 까닭이 펼쳐진다
+function rows(issues) {
+  const found = new Map();
   for (const x of issues) for (const s of x.stocks) found.set(s[0], [...(found.get(s[0]) ?? []), [x, s]]);
-  for (const list of found.values()) {
-    const key = list.map(([x]) => issues.indexOf(x)).join();
-    same.set(key, [...(same.get(key) ?? []), list]);
-  }
-  return [...same.values()].map((lists) => el("section", { cls: "group" },
-    ...lists.map((list) => stock(list[0][1], list.map(([, s]) => s[3]))),
-    ...lists[0].map(([x]) => el("dl", { cls: "issue" },
-      el("dt", {}, "이슈"), el("dd", {}, el("b", {}, x.word)),
-      el("dt", {}, "기사"), el("dd", {}, x.news ? go(x.news[1], x.news[0], "news") : "찾지 못했어요. 직접 검색해 보세요."),
-      ...(x.late ? [] : [el("dt", {}, "주의"), el("dd", { cls: "warn" }, "장이 끝나기 전에 뜬 이슈라 이미 올랐을 수 있어요.")])))));
+  return [...found.values()].map((list) => {
+    const [name, code, how, , work] = list[0][1];
+    return el("details", { cls: "stock" },
+      el("summary", {}, el("h2", {}, name), track(how), el("p", { cls: "issue" }, list.map(([x]) => x.word).join(", "))),
+      el("div", { cls: "more" },
+        ...list.map(([x, s]) => el("div", {},
+          x.news ? go(x.news[1], x.news[0], "news") : el("p", {}, "기사를 찾지 못했어요. 직접 검색해 보세요."),
+          el("p", { cls: "soft" }, s[3]),
+          x.late ? null : el("p", { cls: "warn" }, "장이 끝나기 전에 뜬 이슈라 이미 올랐을 수 있어요."))),
+        work ? el("p", { cls: "soft" }, `하는 일: ${work}`) : null,
+        code ? go(`https://m.stock.naver.com/domestic/stock/${encodeURIComponent(code)}/total`, "시세 보기", "price") : null));
+  });
 }
 
 function report(all) {
   const r = all.find((x) => x.day === chosen) ?? all[0];
   const pick = all.length > 1 ? el("label", { cls: "pick" }, el("select", { ariaLabel: "날짜 고르기", onchange: (e) => { chosen = e.target.value; show(); scrollTo(0, 0); } },
-    ...all.map((x) => el("option", { value: x.day, selected: x === r }, date(x.day, "short")))), draw("0 0 14 8", "more", "M1 1l6 6 6-6")) : el("p", { cls: "pick" }, date(r.day, "short"));
-  const count = new Set(r.issues.flatMap((x) => x.stocks.map((s) => s[0]))).size;
-  return [el("header", { cls: "top" }, el("h1", {}, "아침 보고"), pick,
-    el("p", { cls: "sub" }, count ? `추천 종목 ${count}개` : "추천 종목 없음")),
-    ...groups(r.issues),
-    count ? null : el("p", { cls: "none" }, "종목과 이어지는 이슈가 없었어요."),
-    count ? el("footer", {}, r.more ? el("p", {}, `다 싣지 못한 이슈가 ${r.more}개 더 있어요.`) : null,
-      el("p", {}, "발자국이 많을수록 이슈와 관련이 뚜렷해요. 오를 가능성은 아니에요."),
-      el("p", {}, "종목을 누르면 시세가 열려요. 사기 전에 이미 올랐는지 확인하세요.")) : null];
+    ...all.map((x) => el("option", { value: x.day, selected: x === r }, date(x.day, "short")))), draw("0 0 14 8", "down", "M1 1l6 6 6-6")) : el("p", { cls: "pick" }, date(r.day, "short"));
+  const list = rows(r.issues);
+  return [el("header", { cls: "top" }, el("h1", {}, "아침 보고"), pick),
+    ...list,
+    list.length ? null : el("p", { cls: "none" }, "추천 종목이 없어요."),
+    r.more ? el("p", { cls: "foot" }, `다 싣지 못한 이슈가 ${r.more}개 더 있어요.`) : null,
+    list.length ? el("p", { cls: "foot" }, "종목을 누르면 기사와 까닭이 나와요. 발자국은 이슈와 관련된 정도이고, 오를 가능성은 아니에요.") : null];
 }
 
 async function show() {
@@ -120,6 +112,9 @@ async function show() {
   const mine = number(sub);
   if ((await fact("hello").catch(() => "")) !== mine && !(await arrived(mine))) return guide("등록 번호를 보내 주세요", "초대한 사람이 이 번호를 넣으면 연결돼요. 연결되면 알림이 와요.", null, add, button("등록 번호 보내기", () => hand(mine)));
   if (!all.length) return guide("연결됐어요", "첫 보고는 평일 아침 7시 33분쯤 와요.");
+  const now = JSON.stringify([chosen, all]);
+  if (now === drawn && view.querySelector(".top")) return;
+  drawn = now;
   put(...report(all));
 }
 
